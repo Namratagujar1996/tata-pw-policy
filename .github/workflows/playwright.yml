@@ -1,0 +1,199 @@
+name: Playwright Tests
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+  schedule:
+    # Run tests daily at 2 AM UTC
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+    inputs:
+      browser:
+        description: 'Browser to run tests on'
+        required: false
+        default: 'chromium'
+        type: choice
+        options:
+          - chromium
+          - firefox
+          - webkit
+          - all
+      headed:
+        description: 'Run tests in headed mode'
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  test:
+    timeout-minutes: 60
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [chromium, firefox, webkit]
+        
+    steps:
+    - uses: actions/checkout@v4
+    
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 18
+        cache: 'npm'
+    
+    - name: Install dependencies
+      run: npm ci
+    
+    - name: Install Playwright Browsers
+      run: npx playwright install --with-deps
+    
+    - name: Run Playwright tests
+      run: npx playwright test --project=${{ matrix.project }}
+      env:
+        BASE_URL: ${{ secrets.BASE_URL || 'http://localhost:3000' }}
+        TEST_USER_EMAIL: ${{ secrets.TEST_USER_EMAIL }}
+        TEST_USER_PASSWORD: ${{ secrets.TEST_USER_PASSWORD }}
+        ADMIN_USER_EMAIL: ${{ secrets.ADMIN_USER_EMAIL }}
+        ADMIN_USER_PASSWORD: ${{ secrets.ADMIN_USER_PASSWORD }}
+    
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: playwright-report-${{ matrix.project }}
+        path: playwright-report/
+        retention-days: 30
+    
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: test-results-${{ matrix.project }}
+        path: test-results/
+        retention-days: 30
+
+  test-manual:
+    if: github.event_name == 'workflow_dispatch'
+    timeout-minutes: 60
+    runs-on: ubuntu-latest
+    
+    steps:
+    - uses: actions/checkout@v4
+    
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 18
+        cache: 'npm'
+    
+    - name: Install dependencies
+      run: npm ci
+    
+    - name: Install Playwright Browsers
+      run: npx playwright install --with-deps
+    
+    - name: Run Playwright tests (Manual)
+      run: |
+        if [ "${{ github.event.inputs.browser }}" = "all" ]; then
+          npx playwright test ${{ github.event.inputs.headed == 'true' && '--headed' || '' }}
+        else
+          npx playwright test --project=${{ github.event.inputs.browser }} ${{ github.event.inputs.headed == 'true' && '--headed' || '' }}
+        fi
+      env:
+        BASE_URL: ${{ secrets.BASE_URL || 'http://localhost:3000' }}
+        TEST_USER_EMAIL: ${{ secrets.TEST_USER_EMAIL }}
+        TEST_USER_PASSWORD: ${{ secrets.TEST_USER_PASSWORD }}
+        ADMIN_USER_EMAIL: ${{ secrets.ADMIN_USER_EMAIL }}
+        ADMIN_USER_PASSWORD: ${{ secrets.ADMIN_USER_PASSWORD }}
+    
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: playwright-report-manual
+        path: playwright-report/
+        retention-days: 30
+
+  deploy-report:
+    if: always()
+    needs: [test]
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    
+    steps:
+    - name: Download all artifacts
+      uses: actions/download-artifact@v4
+      with:
+        path: artifacts
+    
+    - name: Setup Pages
+      uses: actions/configure-pages@v4
+    
+    - name: Prepare report for deployment
+      run: |
+        mkdir -p public
+        # Merge all playwright reports
+        if [ -d "artifacts/playwright-report-chromium" ]; then
+          cp -r artifacts/playwright-report-chromium/* public/
+        fi
+        # Create index page with links to all reports
+        cat > public/index.html << 'EOF'
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <title>Playwright Test Reports</title>
+            <style>
+                body { font-family: Arial, sans-serif; margin: 40px; }
+                .report-link { display: block; margin: 10px 0; padding: 10px; background: #f5f5f5; text-decoration: none; border-radius: 5px; }
+                .report-link:hover { background: #e0e0e0; }
+            </style>
+        </head>
+        <body>
+            <h1>Playwright Test Reports</h1>
+            <p>Generated on: $(date)</p>
+            <a href="index.html" class="report-link">📊 Latest Test Report</a>
+            <h2>Artifacts</h2>
+        EOF
+        
+        # Add links to available artifacts
+        for dir in artifacts/*/; do
+          if [ -d "$dir" ]; then
+            dirname=$(basename "$dir")
+            echo "<a href=\"artifacts/$dirname/\" class=\"report-link\">📁 $dirname</a>" >> public/index.html
+          fi
+        done
+        
+        echo "</body></html>" >> public/index.html
+        
+        # Copy all artifacts
+        cp -r artifacts public/
+    
+    - name: Upload to Pages
+      uses: actions/upload-pages-artifact@v3
+      with:
+        path: public
+    
+    - name: Deploy to GitHub Pages
+      id: deployment
+      uses: actions/deploy-pages@v4
+
+  notify:
+    if: always()
+    needs: [test]
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Notify on failure
+      if: needs.test.result == 'failure'
+      run: |
+        echo "Tests failed! Check the workflow for details."
+        # Add notification logic here (Slack, email, etc.)
+    
+    - name: Notify on success
+      if: needs.test.result == 'success'
+      run: |
+        echo "All tests passed successfully!"
+        # Add notification logic here (Slack, email, etc.)

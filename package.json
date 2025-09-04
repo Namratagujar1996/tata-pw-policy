@@ -1,0 +1,43 @@
+{
+  "name": "playwright-web-automation",
+  "version": "1.0.0",
+  "description": "Web automation framework using Playwright with JavaScript",
+  "main": "index.js",
+  "scripts": {
+    "test": "npx playwright test",
+    "test:headed": "npx playwright test --headed",
+    "test:debug": "npx playwright test --debug",
+    "test:ui": "npx playwright test --ui",
+    "test:report": "npx playwright show-report",
+    "test:codegen": "npx playwright codegen",
+    "install:browsers": "npx playwright install",
+    "install:deps": "npx playwright install-deps",
+    "tata:login": "node run-tata-tests.js --test login",
+    "tata:dashboard": "node run-tata-tests.js --test dashboard",
+    "tata:e2e": "node run-tata-tests.js --test e2e",
+    "tata:all": "node run-tata-tests.js --test all",
+    "tata:headed": "node run-tata-tests.js --test all --headed",
+    "tata:debug": "node run-tata-tests.js --test all --debug",
+    "tata:firefox": "node run-tata-tests.js --test all --browser firefox",
+    "tata:webkit": "node run-tata-tests.js --test all --browser webkit",
+    "tata:report": "node run-tata-tests.js --test all --report"
+  },
+  "keywords": [
+    "playwright",
+    "automation",
+    "testing",
+    "javascript",
+    "e2e"
+  ],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "@playwright/test": "^1.55.0",
+    "allure-playwright": "^2.9.2",
+    "dotenv": "^16.3.1"
+  },
+  "dependencies": {
+    "faker": "^6.6.6",
+    "moment": "^2.29.4"
+  }
+}

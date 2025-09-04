@@ -1,0 +1,61 @@
+version: '3.8'
+
+services:
+  playwright-tests:
+    build:
+      context: .
+      dockerfile: Dockerfile.playwright
+    volumes:
+      - .:/app
+      - /app/node_modules
+    environment:
+      - BASE_URL=${BASE_URL:-http://host.docker.internal:3000}
+      - TEST_USER_EMAIL=${TEST_USER_EMAIL}
+      - TEST_USER_PASSWORD=${TEST_USER_PASSWORD}
+      - ADMIN_USER_EMAIL=${ADMIN_USER_EMAIL}
+      - ADMIN_USER_PASSWORD=${ADMIN_USER_PASSWORD}
+      - HEADLESS=${HEADLESS:-true}
+    command: npm test
+    depends_on:
+      - app
+    networks:
+      - test-network
+
+  app:
+    # Replace with your application's Docker configuration
+    image: nginx:alpine
+    ports:
+      - "3000:80"
+    volumes:
+      - ./public:/usr/share/nginx/html
+    networks:
+      - test-network
+
+  # Optional: Database for testing
+  test-db:
+    image: postgres:13
+    environment:
+      POSTGRES_DB: ${DB_NAME:-test_db}
+      POSTGRES_USER: ${DB_USER:-test_user}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-test_password}
+    ports:
+      - "5432:5432"
+    volumes:
+      - test-db-data:/var/lib/postgresql/data
+    networks:
+      - test-network
+
+  # Optional: Redis for caching/sessions
+  redis:
+    image: redis:alpine
+    ports:
+      - "6379:6379"
+    networks:
+      - test-network
+
+networks:
+  test-network:
+    driver: bridge
+
+volumes:
+  test-db-data:
